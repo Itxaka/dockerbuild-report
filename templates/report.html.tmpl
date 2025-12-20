@@ -1,0 +1,425 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>BuildKit Build Report</title>
+  <style>
+    body { font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif; margin: 24px; color: #111; }
+    h1 { margin: 0 0 8px 0; font-size: 22px; }
+    p.meta { margin: 0 0 18px 0; color: #444; }
+
+    .card { border: 1px solid #e5e7eb; border-radius: 10px; padding: 14px 16px; margin: 14px 0; }
+    .grid { display: grid; grid-template-columns: 240px 1fr; gap: 6px 14px; }
+    .k { color: #555; }
+    .v { font-weight: 600; }
+    .small { color: #666; font-size: 12px; line-height: 1.35; }
+    .badge { display: inline-block; border: 1px solid #ddd; border-radius: 999px; padding: 2px 8px; font-size: 12px; margin-left: 8px; background: #fafafa; }
+
+    table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+    th, td { border-bottom: 1px solid #eee; padding: 8px 10px; vertical-align: top; }
+    th { text-align: left; cursor: pointer; user-select: none; position: sticky; top: 0; background: #fafafa; }
+    td.num { text-align: right; font-variant-numeric: tabular-nums; }
+    td.center { text-align: center; }
+
+    /* Filters */
+    .filters { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; margin-top: 10px; }
+    .filters .field { display: grid; gap: 4px; }
+    .filters label { font-size: 12px; color: #444; }
+    .filters input[type="text"], .filters select {
+      border: 1px solid #d1d5db;
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 14px;
+      min-width: 220px;
+      background: #fff;
+    }
+    .filters .btn {
+      border: 1px solid #d1d5db;
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 14px;
+      background: #fff;
+      cursor: pointer;
+    }
+
+    /* Target coloring: subtle */
+    .target-chip { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+    .target-dot {
+      width: 10px; height: 10px; border-radius: 999px;
+      border: 1px solid rgba(0,0,0,0.08);
+      background: var(--target-color, #999);
+      box-shadow: 0 0 0 3px rgba(0,0,0,0.03);
+      flex: 0 0 auto;
+    }
+    tr.has-target-color { border-left: 4px solid var(--target-color, transparent); }
+    tr.has-target-color td:first-child { padding-left: 8px; }
+
+    /* Summary row */
+    .summary-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    @media (max-width: 1100px) { .summary-row { grid-template-columns: 1fr; } }
+
+    .top10 { margin: 10px 0 0 0; padding-left: 18px; }
+    .top10 li { margin: 6px 0; }
+    .top10 a {
+      color: inherit;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: baseline;
+      gap: 8px;
+      padding: 2px 4px;
+      border-radius: 6px;
+    }
+    .top10 a:hover { background: #f6f6f6; }
+
+    canvas { width: 100%; height: 240px; border: 1px solid #eee; border-radius: 10px; }
+    .muted { color: #666; }
+    .mono { font-variant-numeric: tabular-nums; }
+  </style>
+</head>
+<body>
+<h1>BuildKit Build Report</h1>
+
+<div class="card">
+  <div class="grid">
+    <div class="k">Build ref</div><div class="v">{{.Ref}}</div>
+    <div class="k">Platform</div><div class="v">{{.Platform}}</div>
+    <div class="k">Started</div><div class="v">{{.Started}}</div>
+    <div class="k">Completed</div><div class="v">{{.Ended}}</div>
+    <div class="k">Wall time</div><div class="v">{{printf "%.3f" .WallSec}} s</div>
+    <div class="k">Steps</div>
+    <div class="v">
+      {{.NumCompleted}} / {{.NumTotal}}
+      <span class="badge">cached (overall): {{.NumCached}}</span>
+      <span class="badge">visible rows: <span id="rowCount">{{len .Rows}}</span></span>
+    </div>
+    <div class="k">Active filters</div>
+    <div class="small" id="filterSummary"></div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="summary-row">
+    <div class="card" style="margin:0;">
+      <div class="v">Top 10 slow steps <span class="badge">click to filter by target</span></div>
+      <div class="small">Based on currently visible rows.</div>
+      <ol class="top10" id="top10List"></ol>
+    </div>
+
+    <div class="card" style="margin:0;">
+      <div class="v">Total time by target (ms)</div>
+      <div class="small">Sum of step durations per target for visible rows. Labels are target names.</div>
+      <canvas id="chartByTarget" width="900" height="240"></canvas>
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="v" style="margin-bottom:4px;">Steps</div>
+  <div class="small">Sort: click a header. Filter: use controls below.</div>
+
+  <div class="filters" aria-label="filters">
+    <div class="field">
+      <label for="targetFilter">Target</label>
+      <select id="targetFilter">
+        <option value="">All targets</option>
+      </select>
+    </div>
+
+    <div class="field">
+      <label for="cmdFilter">Command / instruction contains</label>
+      <input id="cmdFilter" type="text" placeholder='e.g. "RUN apt-get" or "COPY"' />
+    </div>
+
+    <div class="field">
+      <label for="cachedFilter">Cached</label>
+      <select id="cachedFilter">
+        <option value="">All</option>
+        <option value="yes">Cached</option>
+        <option value="no">Not cached</option>
+      </select>
+    </div>
+
+    <button class="btn" id="clearFilters" type="button">Clear</button>
+  </div>
+
+  <table id="steps">
+    <thead>
+      <tr>
+        <th data-type="str">Target</th>
+        <th data-type="num">Step</th>
+        <th data-type="num">Total</th>
+        <th data-type="str">Instruction</th>
+        <th data-type="num">Duration (ms)</th>
+        <th data-type="str">Cached</th>
+      </tr>
+    </thead>
+    <tbody>
+      {{range .Rows}}
+      <tr>
+        <td class="target-cell">{{.Target}}</td>
+        <td class="num">{{if .Step}}{{.Step}}{{end}}</td>
+        <td class="num">{{if .TotalSteps}}{{.TotalSteps}}{{end}}</td>
+        <td class="instr-cell">{{.Instruction}}</td>
+        <td class="num dur-cell">{{printf "%.1f" .DurationMS}}</td>
+        <td class="center cached-cell">{{if .Cached}}yes{{else}}no{{end}}</td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table>
+</div>
+
+<script>
+(function() {
+  const table = document.getElementById('steps');
+  const tbody = table.querySelector('tbody');
+
+  const targetFilter = document.getElementById('targetFilter');
+  const cmdFilter = document.getElementById('cmdFilter');
+  const cachedFilter = document.getElementById('cachedFilter');
+  const clearBtn = document.getElementById('clearFilters');
+
+  const rowCount = document.getElementById('rowCount');
+  const filterSummary = document.getElementById('filterSummary');
+
+  const top10List = document.getElementById('top10List');
+  const chartByTarget = document.getElementById('chartByTarget');
+
+  const getCellText = (row, selector) => (row.querySelector(selector)?.innerText || '').trim();
+  const getCellByIndex = (row, idx) => row.children[idx].innerText.trim();
+
+  // -------- sorting --------
+  let sortCol = 0, sortDir = 1;
+  function sortBy(idx, type) {
+    const rows = Array.from(tbody.querySelectorAll('tr'));
+    if (sortCol === idx) sortDir *= -1; else { sortCol = idx; sortDir = 1; }
+    rows.sort((a, b) => {
+      const av = getCellByIndex(a, idx), bv = getCellByIndex(b, idx);
+      if (type === 'num') {
+        const an = av === '' ? -Infinity : Number(av);
+        const bn = bv === '' ? -Infinity : Number(bv);
+        return sortDir * (an - bn);
+      }
+      return sortDir * av.localeCompare(bv);
+    });
+    rows.forEach(r => tbody.appendChild(r));
+    applyFilters();
+  }
+  table.querySelectorAll('th').forEach((th, idx) => {
+    th.addEventListener('click', () => sortBy(idx, th.dataset.type || 'str'));
+  });
+
+  // -------- target colors (deterministic pastel-ish) --------
+  function hashString(s) {
+    let h = 2166136261;
+    for (let i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return (h >>> 0);
+  }
+  function targetColor(target) {
+    const h = hashString(target) % 360;
+    const s = 42;
+    const l = 80;
+    return `hsl(${h} ${s}% ${l}%)`;
+  }
+
+  function decorateTargetsAndFillDropdown() {
+    const rows = Array.from(tbody.querySelectorAll('tr'));
+    const targets = new Set();
+
+    rows.forEach(row => {
+      const t = getCellText(row, '.target-cell');
+      targets.add(t);
+
+      const color = targetColor(t);
+      row.style.setProperty('--target-color', color);
+      row.classList.add('has-target-color');
+
+      const td = row.querySelector('.target-cell');
+      const text = td.innerText.trim();
+      td.innerHTML = `
+        <span class="target-chip" title="${escapeHTML(text)}">
+          <span class="target-dot" aria-hidden="true"></span>
+          <span>${escapeHTML(text)}</span>
+        </span>
+      `;
+    });
+
+    Array.from(targets).sort((a, b) => a.localeCompare(b)).forEach(t => {
+      const opt = document.createElement('option');
+      opt.value = t;
+      opt.textContent = t;
+      targetFilter.appendChild(opt);
+    });
+  }
+
+  // -------- filtering --------
+  function applyFilters() {
+    const tVal = (targetFilter.value || '').trim();
+    const cmdVal = (cmdFilter.value || '').trim().toLowerCase();
+    const cVal = (cachedFilter.value || '').trim(); // '', 'yes', 'no'
+
+    const rows = Array.from(tbody.querySelectorAll('tr'));
+    let shown = 0;
+
+    rows.forEach(row => {
+      const targetText = getCellText(row, '.target-cell').replace(/\s+/g, ' ').trim();
+      const instrText = getCellText(row, '.instr-cell').toLowerCase();
+      const cachedText = getCellText(row, '.cached-cell');
+
+      let ok = true;
+      if (tVal && targetText !== tVal) ok = false;
+      if (ok && cmdVal && !instrText.includes(cmdVal)) ok = false;
+      if (ok && cVal && cachedText !== cVal) ok = false;
+
+      row.style.display = ok ? '' : 'none';
+      if (ok) shown++;
+    });
+
+    rowCount.textContent = String(shown);
+
+    const parts = [];
+    if (tVal) parts.push(`target="${tVal}"`);
+    if (cmdVal) parts.push(`instruction contains "${cmdVal}"`);
+    if (cVal) parts.push(`cached=${cVal}`);
+    filterSummary.textContent = parts.length ? parts.join(', ') : '—';
+
+    refreshSummary();
+  }
+
+  targetFilter.addEventListener('change', applyFilters);
+  cachedFilter.addEventListener('change', applyFilters);
+  cmdFilter.addEventListener('input', applyFilters);
+
+  clearBtn.addEventListener('click', () => {
+    targetFilter.value = '';
+    cachedFilter.value = '';
+    cmdFilter.value = '';
+    applyFilters();
+  });
+
+  // -------- summary + chart (based on visible rows) --------
+  function visibleRows() {
+    return Array.from(tbody.querySelectorAll('tr')).filter(r => r.style.display !== 'none');
+  }
+
+  function parseDurMS(row) {
+    const s = getCellText(row, '.dur-cell');
+    const n = Number(s);
+    return Number.isFinite(n) ? n : 0;
+  }
+
+  function truncate(s, maxLen) {
+    if (s.length <= maxLen) return s;
+    return s.slice(0, Math.max(0, maxLen - 1)) + '…';
+  }
+
+  function drawBarChartByTarget(canvas, items) {
+    const ctx = canvas.getContext('2d');
+    const W = canvas.width, H = canvas.height;
+    ctx.clearRect(0, 0, W, H);
+
+    const padL = 18, padR = 18, padT = 18, padB = 34; // extra bottom for labels
+    const innerW = W - padL - padR;
+    const innerH = H - padT - padB;
+
+    const maxV = Math.max(1, ...items.map(it => it.dur));
+    const barGap = 10;
+    const barW = items.length ? (innerW - barGap * (items.length - 1)) / items.length : innerW;
+
+    // baseline
+    ctx.globalAlpha = 0.25;
+    ctx.beginPath();
+    ctx.moveTo(padL, H - padB);
+    ctx.lineTo(W - padR, H - padB);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+
+    // bars + labels
+    ctx.font = '12px system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+
+    items.forEach((it, i) => {
+      const h = (it.dur / maxV) * innerH;
+      const x = padL + i * (barW + barGap);
+      const y = (H - padB) - h;
+
+      ctx.fillStyle = targetColor(it.target);
+      ctx.fillRect(x, y, barW, h);
+
+      // label (truncate to keep tidy)
+      const label = truncate(it.target, 14);
+      ctx.fillStyle = 'rgba(0,0,0,0.7)';
+      ctx.fillText(label, x + barW/2, H - padB + 6);
+    });
+
+    canvas.title = items.map(it => `${it.target}: ${it.dur.toFixed(1)} ms`).join('\n');
+  }
+
+  function refreshSummary() {
+    const rows = visibleRows();
+
+    const steps = rows.map(r => {
+      const target = getCellText(r, '.target-cell').trim();
+      const instr = getCellText(r, '.instr-cell').trim();
+      const dur = parseDurMS(r);
+      return { target, instr, dur };
+    });
+
+    // Top 10 slow
+    const top = steps.slice().sort((a, b) => b.dur - a.dur).slice(0, 10);
+
+    top10List.innerHTML = '';
+    top.forEach(s => {
+      const li = document.createElement('li');
+
+      const cmdShort = truncate(s.instr, 90);
+      const c = targetColor(s.target);
+
+      // clicking filters by target
+      li.innerHTML = `
+        <a href="#" data-target="${escapeHTML(s.target)}" title="Click to filter by target: ${escapeHTML(s.target)}&#10;Full command: ${escapeHTML(s.instr)}">
+          <span class="target-dot" style="background:${c}; box-shadow:0 0 0 3px rgba(0,0,0,0.03);"></span>
+          <span><strong>${s.dur.toFixed(1)} ms</strong> — <span class="muted">${escapeHTML(s.target)}</span> — ${escapeHTML(cmdShort)}</span>
+        </a>
+      `;
+      top10List.appendChild(li);
+    });
+
+    top10List.querySelectorAll('a[data-target]').forEach(a => {
+      a.addEventListener('click', (ev) => {
+        ev.preventDefault();
+        const t = a.getAttribute('data-target') || '';
+        if (!t) return;
+        targetFilter.value = t;
+        applyFilters();
+      });
+    });
+
+    // Aggregate by target
+    const byTarget = new Map();
+    steps.forEach(s => byTarget.set(s.target, (byTarget.get(s.target) || 0) + s.dur));
+
+    const items = Array.from(byTarget.entries())
+      .map(([target, dur]) => ({ target, dur }))
+      .sort((a, b) => b.dur - a.dur)
+      .slice(0, 12);
+
+    drawBarChartByTarget(chartByTarget, items);
+  }
+
+  function escapeHTML(s) {
+    return s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+  }
+
+  // init
+  decorateTargetsAndFillDropdown();
+  applyFilters();
+})();
+</script>
+
+</body>
+</html>
