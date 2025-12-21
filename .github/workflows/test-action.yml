@@ -32,13 +32,14 @@ jobs:
             "https://api.github.com/repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/artifacts" \
             | jq -r '.artifacts[].name'
       - name: Download dockerbuild artifact
-        uses: actions/download-artifact@v4
+        id: download-artifact
+        uses: actions/download-artifact@v6
         with:
-          name: "*.dockerbuild"
+          pattern: "*.dockerbuild"
       - name: Generate report (Markdown summary)
         uses: ./action
         with:
-          dockerbuild_file: build.dockerbuild
+          dockerbuild_file: "*.dockerbuild"
           output_file: buildkit_report.md
           output_format: md
       - name: Generate report (HTML summary)
