@@ -131,18 +131,18 @@ func main() {
 	flag.Parse()
 
 	if *in == "" {
-		fmt.Fprintln(os.Stderr, "usage: dockerbuild-report -in file.dockerbuild [-out report.html]")
+		_, _ = fmt.Fprintln(os.Stderr, "usage: dockerbuild-report -in file.dockerbuild [-out report.html]")
 		os.Exit(2)
 	}
 
 	rep, err := buildReport(*in)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "error:", err)
+		_, _ = fmt.Fprintln(os.Stderr, "error:", err)
 		os.Exit(1)
 	}
 
 	if err := writeHTML(*out, rep); err != nil {
-		fmt.Fprintln(os.Stderr, "error writing html:", err)
+		_, _ = fmt.Fprintln(os.Stderr, "error writing html:", err)
 		os.Exit(1)
 	}
 	fmt.Println("wrote:", *out)
@@ -253,8 +253,8 @@ func buildReport(path string) (*report, error) {
 // Join logic (OTLP spans -> rows)
 // --------------------------
 
-var stepRe = regexp.MustCompile(`^\[(?P<target>[^\]]+?)\s+(?P<step>\d+)\s*/\s*(?P<total>\d+)\]\s+(?P<instr>.+)$`)
-var internalRe = regexp.MustCompile(`^\[(?P<target>internal)\]\s+(?P<instr>.+)$`)
+var stepRe = regexp.MustCompile(`^\[(?P<target>[^]]+?)\s+(?P<step>\d+)\s*/\s*(?P<total>\d+)]\s+(?P<instr>.+)$`)
+var internalRe = regexp.MustCompile(`^\[(?P<target>internal)]\s+(?P<instr>.+)$`)
 
 func buildRows(spans []otlpSpan, vertexCached map[string]bool) []stepRow {
 	rows := make([]stepRow, 0, len(spans))
@@ -345,7 +345,7 @@ func parseOTLPConcatenatedJSON(b []byte) ([]otlpSpan, error) {
 func parseStatus(b []byte) ([]*control.StatusResponse, error) {
 	// BuildKit status layer varies:
 	// 1) sometimes a single protobuf message
-	// 2) sometimes 4-byte little-endian length framed (observed in your WCV5NZ sample)
+	// 2) sometimes 4-byte little-endian length framed
 	// 3) sometimes uvarint length framed
 	if msgs, err := parseStatusSingle(b); err == nil {
 		return msgs, nil
@@ -450,7 +450,9 @@ func readTarToMap(path string) (map[string][]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer f.Close()
+	defer func(f *os.File) {
+		_ = f.Close()
+	}(f)
 
 	tr := tar.NewReader(f)
 	out := map[string][]byte{}
@@ -531,7 +533,9 @@ func writeHTML(path string, r *report) error {
 	if err != nil {
 		return err
 	}
-	defer f.Close()
+	defer func(f *os.File) {
+		_ = f.Close()
+	}(f)
 
 	return tpl.Execute(f, r)
 }
