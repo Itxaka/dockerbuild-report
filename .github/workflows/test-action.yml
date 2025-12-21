@@ -33,7 +33,7 @@ jobs:
             | jq -r '.artifacts[].name'
       - name: Download dockerbuild artifact
         id: download-artifact
-        uses: actions/download-artifact@v6
+        uses: actions/download-artifact@v7.0.0
         with:
           pattern: "*.dockerbuild"
       - name: Generate report (Markdown summary)
