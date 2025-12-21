@@ -15,10 +15,6 @@ jobs:
         uses: actions/setup-go@v5
         with:
           go-version-file: 'go.mod'
-      - name: Install GoReleaser
-        uses: goreleaser/goreleaser-action@v5
-        with:
-          version: latest
       - name: Run GoReleaser
         uses: goreleaser/goreleaser-action@v5
         with:
