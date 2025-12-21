@@ -1,0 +1,44 @@
+name: Docker Build and Report
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Docker image
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: ./Dockerfile
+          push: false
+          tags: my-image:latest
+
+  report:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download dockerbuild artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: "*.dockerbuild"
+      - name: Generate report (Markdown summary)
+        uses: ./action
+        with:
+          dockerbuild_file: build.dockerbuild
+          output_file: buildkit_report.md
+          output_format: md
+      - name: Generate report (HTML summary)
+        uses: ./action
+        with:
+          dockerbuild_file: build.dockerbuild
+          output_file: buildkit_report.html
+          output_format: html
+
