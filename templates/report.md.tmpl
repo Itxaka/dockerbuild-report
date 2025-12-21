@@ -1,0 +1,17 @@
+# BuildKit Dockerbuild Markdown Report
+
+**Source:** `{{.SourceFile}}`
+**Ref:** `{{.Ref}}`
+**Platform:** `{{.Platform}}`
+**Started:** `{{.Started}}`
+**Ended:** `{{.Ended}}`
+**Duration:** `{{printf "%.2f" .WallSec}}s`
+**Steps:** {{.NumTotal}}
+**Completed:** {{.NumCompleted}}
+**Cached:** {{.NumCached}}
+
+| Step | Target | Instruction | Duration (ms) | Cached |
+|------|--------|-------------|---------------|--------|
+{{range .Rows}}| {{if .Step}}{{.Step}}{{else}}-{{end}}/{{if .TotalSteps}}{{.TotalSteps}}{{else}}-{{end}} | {{.Target}} | {{.Instruction}} | {{printf "%.1f" .DurationMS}} | {{if .Cached}}✅{{else}}❌{{end}} |
+{{end}}
+

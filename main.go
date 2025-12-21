@@ -127,11 +127,12 @@ type report struct {
 
 func main() {
 	in := flag.String("in", "", "Input .dockerbuild file (OCI layout tar)")
-	out := flag.String("out", "buildkit_report.html", "Output HTML path")
+	out := flag.String("out", "buildkit_report.html", "Output report path")
+	format := flag.String("format", "html", "Report format: html or md")
 	flag.Parse()
 
 	if *in == "" {
-		_, _ = fmt.Fprintln(os.Stderr, "usage: dockerbuild-report -in file.dockerbuild [-out report.html]")
+		_, _ = fmt.Fprintln(os.Stderr, "usage: dockerbuild-report -in file.dockerbuild [-out report.html] [-format html|md]")
 		os.Exit(2)
 	}
 
@@ -141,8 +142,8 @@ func main() {
 		os.Exit(1)
 	}
 
-	if err := writeHTML(*out, rep); err != nil {
-		_, _ = fmt.Fprintln(os.Stderr, "error writing html:", err)
+	if err := writeReport(*out, *format, rep); err != nil {
+		_, _ = fmt.Fprintln(os.Stderr, "error writing report:", err)
 		os.Exit(1)
 	}
 	fmt.Println("wrote:", *out)
@@ -522,12 +523,23 @@ func intPtrOr(p *int, def int) int {
 // HTML output
 // --------------------------
 
-func writeHTML(path string, r *report) error {
-	tplBytes, err := templatesFS.ReadFile("templates/report.html.tmpl")
+func writeReport(path, format string, r *report) error {
+	var tplName, tplFile string
+	switch format {
+	case "md":
+		tplName = "report-md"
+		tplFile = "templates/report.md.tmpl"
+	case "html":
+		tplName = "report"
+		tplFile = "templates/report.html.tmpl"
+	default:
+		return fmt.Errorf("unknown format: %s", format)
+	}
+	tplBytes, err := templatesFS.ReadFile(tplFile)
 	if err != nil {
 		return err
 	}
-	tpl := template.Must(template.New("report").Parse(string(tplBytes)))
+	tpl := template.Must(template.New(tplName).Parse(string(tplBytes)))
 
 	f, err := os.Create(path)
 	if err != nil {

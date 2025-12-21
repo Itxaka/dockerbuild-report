@@ -1,0 +1,31 @@
+name: Test Dockerbuild HTML Report Action
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-and-report:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build Docker image and export dockerbuild
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: ./Dockerfile
+          outputs: type=dockerbuild,dest=build.dockerbuild
+
+      - name: Run Dockerbuild Report Action
+        uses: ./action
+        with:
+          dockerbuild_file: build.dockerbuild
+          output_file: buildkit_report.md
+          output_format: md
+
+      - name: Upload report artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: buildkit_report
+          path: buildkit_report.md
