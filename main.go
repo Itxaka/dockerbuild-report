@@ -327,7 +327,7 @@ func buildRows(spans []otlpSpan, vertexCached map[string]bool) []stepRow {
 func parseOTLPConcatenatedJSON(b []byte) ([]otlpSpan, error) {
 	// OTLP layer is multiple JSON objects appended back-to-back.
 	dec := json.NewDecoder(bytes.NewReader(b))
-	out := []otlpSpan{}
+	var out []otlpSpan
 	for {
 		var sp otlpSpan
 		err := dec.Decode(&sp)
@@ -369,7 +369,7 @@ func parseStatusSingle(b []byte) ([]*control.StatusResponse, error) {
 
 func parseStatusLE32Frames(b []byte) ([]*control.StatusResponse, error) {
 	r := bytes.NewReader(b)
-	out := []*control.StatusResponse{}
+	var out []*control.StatusResponse
 
 	for {
 		var n uint32
@@ -406,7 +406,7 @@ func parseStatusLE32Frames(b []byte) ([]*control.StatusResponse, error) {
 
 func parseStatusUvarintFrames(b []byte) ([]*control.StatusResponse, error) {
 	r := bytes.NewReader(b)
-	out := []*control.StatusResponse{}
+	var out []*control.StatusResponse
 
 	for {
 		n, err := binary.ReadUvarint(&byteReader{r: r})
